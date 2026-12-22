@@ -16,7 +16,7 @@ main{max-width:640px;margin:0 auto;padding:12px}
 .seg button.on{background:var(--c);font-weight:600;box-shadow:0 1px 2px #0002}
 .card{background:var(--c);border-radius:16px;padding:14px;margin:10px 0}
 .big{font-size:28px;font-weight:700}.m{color:var(--m);font-size:13px}.g{color:var(--g)}.r{color:var(--r)}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid .card{margin:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid .card{margin:0}.grid .card.tap{cursor:pointer;transition:transform .12s}.grid .card.tap:active{transform:scale(.98)}
 .btn{border:0;border-radius:12px;padding:12px;font:inherit;font-weight:600;background:var(--a);color:#fff;width:100%}
 .btn.s{background:var(--l);color:var(--t)}.btn.d{background:var(--r)}
 .acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -35,7 +35,7 @@ nav button{flex:1;border:0;background:none;color:var(--m);padding:12px 2px;font:
 const T=['Главная','Добавить','История','Отчёты','Настройки'];
 const CAT={inc:['Зарплата','Продажи','Услуги','Подарок','Прочее'],exp:['Продукты','Транспорт','Жильё','Реклама','Налоги','Закупки','Прочее']};
 const TY={inc:'Приход',exp:'Расход',tr:'Перевод'};
-const S={acc:[],ops:[],cfg:{start:new Date().toISOString().slice(0,8)+'01'},tab:0,mon:new Date().toISOString().slice(0,7),sph:'',f:{q:'',acc:'',type:''},form:null,col:null,ok:false};
+const S={acc:[],ops:[],cfg:{start:new Date().toISOString().slice(0,8)+'01'},tab:0,mon:new Date().toISOString().slice(0,7),sph:'',f:{q:'',acc:'',type:'',accType:''},form:null,col:null,ok:false};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fm=k=>(k/100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';
@@ -62,11 +62,12 @@ const v=$('#v');if(err){v.innerHTML='<div class="card r">Ошибка базы: 
 v.innerHTML=[home,form,hist,rep,set][S.tab]();nbar()}
 function go(i,f){S.tab=i;if(f!==undefined)S.form=f;scrollTo(0,0);draw()}
 function sh(n){const d=new Date(S.mon+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);S.mon=d.toISOString().slice(0,7);draw()}
-function card(l,v,c=''){return`<div class="card"><div class="m">${l}</div><div class="${c}" style="font-weight:700;font-size:18px">${v}</div></div>`}
+function card(l,v,c='',act=''){return`<div class="card ${act?'tap':''}" ${act?`onclick="metric('${act}')"`:''}><div class="m">${l}</div><div class="${c}" style="font-weight:700;font-size:18px">${v}</div></div>`}
 function block(sp,title){const r=sums(sp),t=totals(sp);
 return`${title?`<h3>${title}</h3>`:''}<div class="card"><div class="m">Остаток на конец месяца</div><div class="big">${fm(t.end)}</div><div class="m">на начало: ${fm(t.open)}</div></div>
-<div class="grid">${card('Приход на карты',fm(r.ic),'g')}${card('Приход наличными',fm(r.in),'g')}${card('Расход с карт',fm(r.ec),'r')}${card('Расход наличными',fm(r.en),'r')}${card('Общий приход',fm(r.ic+r.in),'g')}${card('Общий расход',fm(r.ec+r.en),'r')}</div>
+<div class="grid">${card('Приход на карты',fm(r.ic),'g',`inc|card|${sp}`)}${card('Приход наличными',fm(r.in),'g',`inc|cash|${sp}`)}${card('Расход с карт',fm(r.ec),'r',`exp|card|${sp}`)}${card('Расход наличными',fm(r.en),'r',`exp|cash|${sp}`)}${card('Общий приход',fm(r.ic+r.in),'g')}${card('Общий расход',fm(r.ec+r.en),'r')}</div>
 ${grp(t,sp,'card','Карты')}${grp(t,sp,'cash','Наличные')}`}
+function metric(key){const [type,accType,sp]=key.split('|');S.f={q:'',acc:'',type,accType};if(sp)S.sph=sp;go(2)}
 function grp(t,sp,ty,l){const R=t.rows.filter(x=>x.a.t===ty),n=R.reduce((a,x)=>a+x.n,0),o=R.reduce((a,x)=>a+x.o,0);
 return`<div class="card"><div class="row sp"><b>${l}</b><b>${fm(n)}</b></div><div class="m">на начало месяца: ${fm(o)}</div>${R.map(x=>`<div class="op"><span>${esc(x.a.n)}${sp?'':' <span class="m">· '+SPN[x.a.sp]+'</span>'}</span><b>${fm(x.n)}</b></div>`).join('')||'<span class="m">Нет счетов этого типа — добавьте в «Настройках»</span>'}</div>`}
 function home(){if(!S.ok)return'Загрузка…';
@@ -79,22 +80,24 @@ return`<div class="card"><div class="seg">${['inc','exp','tr'].map(t=>`<button c
 <label>Сумма, ₽</label><input id="fa" inputmode="decimal" placeholder="0,00" value="${f.a?f.a/100:''}">
 <label>Дата</label><input id="fd" type="date" value="${f.d||new Date().toISOString().slice(0,10)}">
 <label>${f.type==='tr'?'Со счёта':'Счёт'}</label><select id="ff">${so(L,f.from,'Выберите счёт')}</select>
-${f.type==='tr'?`<label>На счёт</label><select id="ft">${so(L,f.to,'Выберите счёт')}</select>`:`<label>Категория</label><select id="fc">${so(CAT[f.type],f.c,'Выберите категорию')}</select>`}
+${f.type==='tr'?`<label>На счёт</label><select id="ft">${so(L,f.to,'Выберите счёт')}</select>`:`<label>Категория</label><select id="fc" onchange="S.form={...rd(),c:this.value};draw()">${so(CAT[f.type],f.c,'Выберите категорию')}</select>`}
+${f.type==='inc'&&f.c==='Услуги'?`<label>Марка автомобиля</label><input id="fcar" value="${esc(f.car||'')}" placeholder="Например, BMW"><label>Гос. номер</label><input id="fplate" value="${esc(f.plate||'')}"><label>Фото автомобиля / повреждения</label><input id="fphoto" type="file" accept="image/*" capture="environment"><div class="m">Можно сделать фото камерой или выбрать из галереи. ${f.photo?'Фото уже прикреплено; новое заменит его.':''}</div>${f.photo?`<img src="${f.photo}" alt="Прикреплённое фото" style="display:block;max-width:100%;max-height:220px;object-fit:contain;border-radius:10px;margin:6px 0 10px">`:''}`:''}
 <label>Комментарий</label><input id="fm" value="${esc(f.m||'')}" placeholder="необязательно">
 <div id="fe" class="r" style="margin-bottom:8px"></div><button class="btn" onclick="save()">Сохранить</button>
 ${f.id?`<button class="btn d" style="margin-top:8px" onclick="del('${f.id}')">Удалить</button>`:''}</div>`}
-function rd(){const g=i=>($('#'+i)||{}).value;const f=S.form||{};return{...f,a:Math.round(parseFloat((g('fa')||'').replace(',','.'))*100)||0,d:g('fd'),from:g('ff'),to:g('ft'),c:g('fc'),m:g('fm')}}
+function rd(){const g=i=>($('#'+i)||{}).value;const f=S.form||{};return{...f,a:Math.round(parseFloat((g('fa')||'').replace(',','.'))*100)||0,d:g('fd'),from:g('ff'),to:g('ft'),c:g('fc'),car:g('fcar'),plate:g('fplate'),m:g('fm')}}
+async function imageData(file){if(!file)return'';if(!file.type.startsWith('image/'))throw Error('Выберите файл изображения');if(file.size>12*1024*1024)throw Error('Фото больше 12 МБ. Выберите файл поменьше');return await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const max=1600,scale=Math.min(1,max/Math.max(im.width,im.height)),w=Math.round(im.width*scale),h=Math.round(im.height*scale),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,0,0,w,h);resolve(c.toDataURL('image/jpeg',.78))};im.onerror=()=>reject(Error('Не удалось прочитать изображение'));im.src=r.result};r.onerror=()=>reject(Error('Ошибка чтения файла'));r.readAsDataURL(file)})}
 async function save(){const f=rd(),er=[];f.sp=f.sp||S.sph||'p';
 if(!(f.a>0))er.push('Сумма должна быть больше нуля');if(!f.d)er.push('Укажите дату');else if(f.d<S.cfg.start)er.push('Дата раньше начала учёта ('+S.cfg.start+')');
 if(!f.from)er.push('Выберите счёт');if(f.type==='tr'){if(!f.to)er.push('Выберите счёт-получатель');else if(f.to===f.from)er.push('Счета должны различаться')}else if(!f.c)er.push('Выберите категорию');
 if(er.length){$('#fe').textContent=er.join('. ');return}
-const id=f.id||'o'+uid();await put(id,{k:'op',type:f.type,sp:f.sp,a:f.a,d:f.d,from:f.from,to:f.type==='tr'?f.to:'',c:f.type==='tr'?'':f.c,m:f.m||'',ts:f.ts||Date.now()});S.form=null;go(2)}
+const id=f.id||'o'+uid();try{const file=$('#fphoto')?.files?.[0];if(f.type==='inc'&&f.c==='Услуги'&&file)f.photo=await imageData(file);await put(id,{k:'op',type:f.type,sp:f.sp,a:f.a,d:f.d,from:f.from,to:f.type==='tr'?f.to:'',c:f.type==='tr'?'':f.c,m:f.m||'',car:f.type==='inc'&&f.c==='Услуги'?(f.car||''):'',plate:f.type==='inc'&&f.c==='Услуги'?(f.plate||''):'',photo:f.type==='inc'&&f.c==='Услуги'?(f.photo||''):'',ts:f.ts||Date.now()});S.form=null;go(2)}catch(e){$('#fe').textContent=e.message||'Не удалось сохранить фото'}}
 async function del(id){if(confirm('Удалить операцию? Остатки будут пересчитаны.')){await rm(id);S.form=null;go(2)}}
-function hist(){const[s,e]=mrange(),q=S.f.q.toLowerCase(),nm=id=>(S.acc.find(a=>a.id===id)||{n:'—'}).n;
-const L=S.ops.filter(o=>o.d>=s&&o.d<e&&(!S.sph||o.sp===S.sph)&&(!S.f.acc||opAccs(o).includes(S.f.acc))&&(!S.f.type||o.type===S.f.type)&&(!q||(o.m+o.c+nm(o.from)).toLowerCase().includes(q)));
-let h=`<div class="card"><input placeholder="Поиск" value="${esc(S.f.q)}" oninput="S.f.q=this.value;hl()" id="sq"><div class="row"><select onchange="S.f.acc=this.value;draw()"><option value="">Все счета</option>${accs(S.sph).map(a=>`<option value="${a.id}" ${S.f.acc===a.id?'selected':''}>${esc(a.n)}</option>`).join('')}</select><select onchange="S.f.type=this.value;draw()"><option value="">Все типы</option>${Object.entries(TY).map(([k,v])=>`<option value="${k}" ${S.f.type===k?'selected':''}>${v}</option>`).join('')}</select></div></div><div id="hl">`;return h+hlist(L,nm)+'</div>'}
+function hist(){const[s,e]=mrange(),all=!!S.f.all,q=S.f.q.toLowerCase(),nm=id=>(S.acc.find(a=>a.id===id)||{n:'—'}).n;
+const L=S.ops.filter(o=>(all||(o.d>=s&&o.d<e))&&(!S.sph||o.sp===S.sph)&&(!S.f.acc||opAccs(o).includes(S.f.acc))&&(!S.f.type||o.type===S.f.type)&&(!S.f.accType||((S.acc.find(a=>a.id===o.from)||{}).t===S.f.accType))&&(!q||(o.m+o.c+o.car+o.plate+nm(o.from)+nm(o.to)).toLowerCase().includes(q)));
+let h=`<div class="card"><div class="row sp"><b>${all?'Все операции':'Операции за '+new Date(S.mon+'-01T00:00:00Z').toLocaleDateString('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'})}</b><button class="btn s" onclick="S.f.all=!S.f.all;draw()">${all?'По месяцам':'За всё время'}</button></div></div>${S.f.accType?`<div class="card"><b>Фильтр: ${S.f.type==='inc'?'Приход':'Расход'} · ${S.f.accType==='card'?'Карты':'Наличные'}</b><button class="btn s" style="margin-top:8px" onclick="S.f={q:'',acc:'',type:'',accType:'',all:S.f.all};draw()">Сбросить фильтр</button></div>`:''}<div class="card"><input placeholder="Поиск" value="${esc(S.f.q)}" oninput="S.f.q=this.value;hl()" id="sq"><div class="row"><select onchange="S.f.acc=this.value;draw()"><option value="">Все счета</option>${accs(S.sph).map(a=>`<option value="${a.id}" ${S.f.acc===a.id?'selected':''}>${esc(a.n)}</option>`).join('')}</select><select onchange="S.f.type=this.value;draw()"><option value="">Все типы</option>${Object.entries(TY).map(([k,v])=>`<option value="${k}" ${S.f.type===k?'selected':''}>${v}</option>`).join('')}</select></div></div><div id="hl">`;return h+hlist(L.sort((a,b)=>b.d.localeCompare(a.d)||b.ts-a.ts),nm)+'</div>'}
 function hlist(L,nm){let d='',h='<div class="card">';for(const o of L){if(o.d!==d){d=o.d;h+=`<div class="m" style="margin-top:8px">${new Date(d+'T00:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long'})}</div>`}
-const c=o.type==='inc'?'g':o.type==='exp'?'r':'';h+=`<div class="op" onclick="go(1,S.ops.find(x=>x.id==='${o.id}'))"><span>${esc(o.type==='tr'?nm(o.from)+' → '+nm(o.to):o.c)}<br><span class="m">${esc(o.m)} ${S.sph?'':SPN[o.sp]}</span></span><b class="${c}">${o.type==='inc'?'+':o.type==='exp'?'−':''}${fm(o.a)}</b></div>`}
+const c=o.type==='inc'?'g':o.type==='exp'?'r':'';h+=`<div class="op" onclick="go(1,S.ops.find(x=>x.id==='${o.id}'))"><span>${esc(o.type==='tr'?nm(o.from)+' → '+nm(o.to):o.c)}<br><span class="m">${esc([o.car,o.plate,o.m,S.sph?'':SPN[o.sp]].filter(Boolean).join(' · '))}</span>${o.photo?`<br><img src="${o.photo}" alt="Фото" style="width:64px;height:48px;object-fit:cover;border-radius:6px;margin-top:5px">`:''}</span><b class="${c}">${o.type==='inc'?'+':o.type==='exp'?'−':''}${fm(o.a)}</b></div>`}
 return h+(L.length?'':'<span class="m">Операций нет</span>')+'</div>'}
 function hl(){const x=$('#sq').selectionStart;draw();const i=$('#sq');i.focus();i.setSelectionRange(x,x)}
 function rep(){const[s,e]=mrange();const one=sp=>{const O=S.ops.filter(o=>o.d>=s&&o.d<e&&o.sp===sp),sm=t=>O.filter(o=>o.type===t).reduce((a,o)=>a+o.a,0),by={};
@@ -124,12 +127,24 @@ async function bk(){dl('finance-backup-'+new Date().toISOString().slice(0,10)+'.
 async function rs(f){if(!f)return;try{const a=JSON.parse(await f.text());if(!Array.isArray(a)||a.some(x=>!x.id||!x.k))throw 0;if(!a.length){alert('Копия пуста: восстановление отменено');return}
 if(!confirm('Заменить все текущие данные копией? Записи, которых нет в копии, будут помечены удалёнными и удалятся в облаке при синхронизации.'))return;const old=await tx('readonly',s=>s.getAll()),ids=new Set(a.map(x=>x.id)),n=new Date().toISOString();await tx('readwrite',s=>{old.forEach(x=>{if(!ids.has(x.id)&&!x._del)s.put({k:x.k,id:x.id,_del:true,_u:n,_dirty:1})});a.forEach(x=>{const{_u,_dirty,_del,...y}=x;s.put({...y,_u:n,_dirty:1})});return s.count()});await load();sched();alert('Восстановлено')}catch(e){alert('Файл не похож на копию этого приложения')}}
 function csv(){const nm=id=>(S.acc.find(a=>a.id===id)||{n:''}).n,q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-const rows=[['Дата','Сфера','Тип','Сумма','Счёт','Счёт-получатель','Категория','Комментарий'],...S.ops.filter(o=>!S.sph||o.sp===S.sph).slice().reverse().map(o=>[o.d,SPN[o.sp],TY[o.type],(o.a/100).toFixed(2).replace('.',','),nm(o.from),nm(o.to),o.c,o.m])];
+const rows=[['Дата','Сфера','Тип','Сумма','Счёт','Счёт-получатель','Категория','Марка автомобиля','Гос. номер','Комментарий'],...S.ops.filter(o=>!S.sph||o.sp===S.sph).slice().reverse().map(o=>[o.d,SPN[o.sp],TY[o.type],(o.a/100).toFixed(2).replace('.',','),nm(o.from),nm(o.to),o.c,o.car||'',o.plate||'',o.m])];
 dl('finance.csv','\ufeff'+rows.map(r=>r.map(q).join(';')).join('\r\n'),'text/csv')}
 async function init(){try{DB=await idb();navigator.storage&&navigator.storage.persist&&navigator.storage.persist();await load();cloudInit()}catch(e){$('#v').textContent='Не удалось открыть локальную базу: '+e.message}}
 function nbar(){const e=$('#nb');if(!e)return;let t,c='m';if(!SB)t='Локальный режим · облако не настроено';else if(!navigator.onLine)t='Нет сети · данные сохраняются на устройстве';else if(!CL.uid)t='Не вошли · локальный режим';else{t='Облако: '+CL.st;c=CL.ok?'g':'m'}e.textContent=t;e.className=c}
 addEventListener('offline',nbar);addEventListener('online',nbar);
-const CFG=window.FIN_CFG||{},SB=(window.supabase&&CFG.url&&CFG.key)?supabase.createClient(CFG.url,CFG.key):null;
+const CFG=window.FIN_CFG||{};
+const cloudFetch=(input,init={})=>{
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),20000);
+  if(init.signal){
+    if(init.signal.aborted){controller.abort();}
+    else init.signal.addEventListener('abort',()=>controller.abort(),{once:true});
+  }
+  return fetch(input,{...init,signal:controller.signal}).finally(()=>clearTimeout(timeout));
+};
+const SB=(window.supabase&&CFG.url&&CFG.key)
+  ?supabase.createClient(CFG.url,CFG.key,{global:{fetch:cloudFetch}})
+  :null;
 const CL={uid:null,em:'',st:SB?'Вы не вошли в аккаунт':'Облако не настроено: заполните config.js',ok:false,busy:false,again:false,hold:false,recovery:false,t:null};
 const KINDS=['acc','op','cfg'],okR=r=>KINDS.includes(r.kind)&&r.data&&typeof r.data==='object'&&!String(r.id).startsWith('_probe'),nowI=()=>new Date().toISOString(),TT=r=>Date.parse(r)||0,FR='finance_records';
 const canon=d=>JSON.stringify(Object.fromEntries(Object.entries(d).sort(([a],[b])=>a<b?-1:a>b?1:0)));
