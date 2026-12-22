@@ -132,7 +132,19 @@ dl('finance.csv','\ufeff'+rows.map(r=>r.map(q).join(';')).join('\r\n'),'text/csv
 async function init(){try{DB=await idb();navigator.storage&&navigator.storage.persist&&navigator.storage.persist();await load();cloudInit()}catch(e){$('#v').textContent='Не удалось открыть локальную базу: '+e.message}}
 function nbar(){const e=$('#nb');if(!e)return;let t,c='m';if(!SB)t='Локальный режим · облако не настроено';else if(!navigator.onLine)t='Нет сети · данные сохраняются на устройстве';else if(!CL.uid)t='Не вошли · локальный режим';else{t='Облако: '+CL.st;c=CL.ok?'g':'m'}e.textContent=t;e.className=c}
 addEventListener('offline',nbar);addEventListener('online',nbar);
-const CFG=window.FIN_CFG||{},SB=(window.supabase&&CFG.url&&CFG.key)?supabase.createClient(CFG.url,CFG.key):null;
+const CFG=window.FIN_CFG||{};
+const cloudFetch=(input,init={})=>{
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),20000);
+  if(init.signal){
+    if(init.signal.aborted){controller.abort();}
+    else init.signal.addEventListener('abort',()=>controller.abort(),{once:true});
+  }
+  return fetch(input,{...init,signal:controller.signal}).finally(()=>clearTimeout(timeout));
+};
+const SB=(window.supabase&&CFG.url&&CFG.key)
+  ?supabase.createClient(CFG.url,CFG.key,{global:{fetch:cloudFetch}})
+  :null;
 const CL={uid:null,em:'',st:SB?'Вы не вошли в аккаунт':'Облако не настроено: заполните config.js',ok:false,busy:false,again:false,hold:false,recovery:false,t:null};
 const KINDS=['acc','op','cfg'],okR=r=>KINDS.includes(r.kind)&&r.data&&typeof r.data==='object'&&!String(r.id).startsWith('_probe'),nowI=()=>new Date().toISOString(),TT=r=>Date.parse(r)||0,FR='finance_records';
 const canon=d=>JSON.stringify(Object.fromEntries(Object.entries(d).sort(([a],[b])=>a<b?-1:a>b?1:0)));
